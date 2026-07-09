@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ETH 期权持仓面板 — Bloomberg Terminal</title>
+<style>
+:root {
+  --bg: #0a0e14;
+  --card-bg: #141920;
+  --border: #1a2030;
+  --text: #d1d4dc;
+  --text2: #787b86;
+  --acc: #26a69a;
+  --buy: #00e676;
+  --sell: #ff1744;
+  --warn: #ffab00;
+  --purple: #7c4dff;
+  --blue: #2962ff;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:'SF Mono','JetBrains Mono','Menlo','Consolas',monospace;
+  min-height:100vh;
+  padding:16px;
+}
+.dashboard{
+  max-width:1440px;
+  margin:0 auto;
+  display:grid;
+  gap:12px;
+  grid-template-columns:1fr;
+}
+
+/* Header */
+.header{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:12px;
+  padding:16px 20px;
+  background:var(--card-bg);
+  border:1px solid var(--border);
+  border-radius:6px;
+}
+.header h1{
+  font-size:1.1rem;
+  font-weight:600;
+  letter-spacing:0.5px;
+  color:var(--text);
+}
+.header h1 span{color:var(--acc)}
+.countdown{
+  font-size:1.4rem;
+  font-weight:700;
+  color:var(--warn);
+  font-variant-numeric:tabular-nums;
+  min-width:140px;
+  text-align:right;
+}
+.market-tags{
+  display:flex;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.market-tags span{
+  font-size:.7rem;
+  padding:3px 8px;
+  border-radius:3px;
+  background:rgba(255,23,68,.15);
+  color:var(--sell);
+  border:1px solid rgba(255,23,68,.3);
+}
+.market-tags span.warn{background:rgba(255,171,0,.15);color:var(--warn);border-color:rgba(255,171,0,.3)}
+
+/* Cards */
+.card{
+  background:var(--card-bg);
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:16px;
+  transition:border-color .3s;
+}
+.card:hover{border-color:#2a3040}
+.card-title{
+  font-size:.7rem;
+  text-transform:uppercase;
+  letter-spacing:1px;
+  color:var(--text2);
+  margin-bottom:10px;
+}
+
+/* Overview Row */
+.overview-row{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:12px;
+}
+.overview-card{
+  text-align:center;
+  padding:20px 16px;
+}
+.overview-card .label{font-size:.7rem;color:var(--text2);letter-spacing:1px}
+.overview-card .value{
+  font-size:1.8rem;
+  font-weight:700;
+  margin:6px 0;
+  font-variant-numeric:tabular-nums;
+}
+.overview-card .sub{font-size:.75rem;color:var(--text2)}
+.val-red{color:var(--sell)}
+.val-green{color:var(--buy)}
+.val-acc{color:var(--acc)}
+
+/* 2-column grid */
+.grid-2col{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+}
+.grid-23{
+  display:grid;
+  grid-template-columns:2fr 1fr;
+  gap:12px;
+}
+
+/* Position Table */
+.pos-table{width:100%;border-collapse:collapse;font-size:.78rem}
+.pos-table th{
+  text-align:left;
+  padding:8px 6px;
+  color:var(--text2);
+  font-weight:500;
+  font-size:.68rem;
+  letter-spacing:.5px;
+  border-bottom:1px solid var(--border);
+}
+.pos-table td{padding:8px 6px;border-bottom:1px solid rgba(26,32,48,.6)}
+.pos-table tr.loss-row{background:rgba(255,23,68,.08)}
+.pos-table tr.loss-row td:first-child{border-left:3px solid var(--sell)}
+.tag{
+  display:inline-block;
+  font-size:.65rem;
+  padding:2px 7px;
+  border-radius:3px;
+  font-weight:600;
+}
+.tag-put{background:rgba(255,23,68,.2);color:var(--sell)}
+.tag-call{background:rgba(0,230,118,.15);color:var(--buy)}
+.pnl-bar{
+  height:4px;
+  border-radius:2px;
+  background:rgba(255,255,255,.06);
+  margin-top:3px;
+  overflow:hidden;
+}
+.pnl-bar-inner{
+  height:100%;
+  border-radius:2px;
+  transition:width .5s;
+}
+
+/* Greeks */
+.greeks-grid{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:8px;
+}
+.greek-item{text-align:center}
+.greek-item canvas{width:100%;max-width:150px;height:auto}
+.greek-label{font-size:.68rem;color:var(--text2);margin-top:2px}
+.greek-value{font-size:.85rem;font-weight:700}
+
+/* Win Rate */
+.winrate-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+.winrate-item{text-align:center}
+.winrate-item canvas{width:100%;max-width:100px;height:auto}
+.winrate-name{font-size:.65rem;color:var(--text2);margin-top:4px}
+.winrate-pct{font-size:.9rem;font-weight:700;margin-top:2px}
+.consensus{
+  grid-column:1/-1;
+  text-align:center;
+  padding:8px;
+  background:rgba(124,77,255,.08);
+  border:1px solid rgba(124,77,255,.2);
+  border-radius:4px;
+  font-size:.75rem;
+  margin-top:4px;
+}
+.consensus strong{color:var(--purple)}
+
+/* Strategy Cards */
+.strat-grid{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+.strat-card{
+  padding:12px;
+  border-radius:4px;
+  border:1px solid var(--border);
+  font-size:.7rem;
+  line-height:1.5;
+}
+.strat-card h4{font-size:.78rem;margin-bottom:6px}
+.strat-card .stars{color:var(--warn);font-size:.8rem}
+.strat-card .risk{display:inline-block;padding:2px 6px;border-radius:3px;font-size:.6rem;margin:4px 0}
+.risk-low{background:rgba(0,230,118,.15);color:var(--buy)}
+.risk-mid{background:rgba(255,171,0,.15);color:var(--warn)}
+.risk-high{background:rgba(255,23,68,.15);color:var(--sell)}
+.strat-card .range{color:var(--acc);font-weight:600;margin-top:6px}
+
+/* Scenario */
+.scenario-canvas{width:100%}
+
+/* Price Path */
+.pricepath-canvas{width:100%}
+
+/* Animations */
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.pulse{animation:pulse 2s infinite}
+@keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.fade-in{animation:fadeIn .5s ease-out}
+
+/* Responsive */
+@media(max-width:900px){
+  .grid-2col,.grid-23{grid-template-columns:1fr}
+  .strat-grid{grid-template-columns:1fr}
+  .winrate-grid{grid-template-columns:repeat(3,1fr)}
+  .overview-card .value{font-size:1.4rem}
+}
+@media(max-width:600px){
+  body{padding:8px}
+  .header{flex-direction:column;align-items:flex-start}
+  .countdown{text-align:left}
+  .overview-row{grid-template-columns:1fr 1fr}
+  .overview-card .value{font-size:1.2rem}
+  .greeks-grid{grid-template-columns:1fr 1fr}
+  .winrate-grid{grid-template-columns:1fr 1fr 1fr}
+  .pos-table{font-size:.68rem}
+  .pos-table td,.pos-table th{padding:6px 4px}
+}
+</style>
+</head>
+<body>
+<div class="dashboard fade-in">
+
+<!-- Header -->
+<div class="header">
+  <h1>Ξ <span>ETH</span> 期权持仓面板</h1>
+  <div class="market-tags">
+    <span>RSI(6) 4H 24.8 极度超卖</span>
+    <span class="warn">BOLL 下轨突破</span>
+    <span>KDJ J=1.73 极值区</span>
+    <span>24h ↓5.4%</span>
+  </div>
+  <div class="countdown pulse" id="countdown">--:--:--</div>
+</div>
+
+<!-- Overview -->
+<div class="overview-row">
+  <div class="card overview-card">
+    <div class="label">总投入</div>
+    <div class="value val-acc">$10.12</div>
+    <div class="sub">3合约 · 1.59张</div>
+  </div>
+  <div class="card overview-card">
+    <div class="label">当前市值</div>
+    <div class="value val-red">$6.77</div>
+    <div class="sub">标记价计价</div>
+  </div>
+  <div class="card overview-card">
+    <div class="label">浮盈亏</div>
+    <div class="value val-red">-$3.35</div>
+    <div class="sub" style="color:var(--sell);font-weight:700">-33.1%</div>
+  </div>
+  <div class="card overview-card">
+    <div class="label">ETH 现货≈</div>
+    <div class="value" style="color:var(--text)">$1,717</div>
+    <div class="sub">从期权价格反推</div>
+  </div>
+</div>
+
+<!-- Positions + Greeks -->
+<div class="grid-23">
+  <div class="card" id="positions-panel">
+    <div class="card-title">持仓明细</div>
+    <table class="pos-table">
+      <thead><tr><th>合约</th><th>类型</th><th>行权价</th><th>数量</th><th>开仓均价</th><th>标记价</th><th>浮盈亏%</th></tr></thead>
+      <tbody id="pos-tbody"></tbody>
+    </table>
+  </div>
+  <div class="card" id="greeks-panel">
+    <div class="card-title">组合 Greeks</div>
+    <div class="greeks-grid" id="greeks-grid"></div>
+  </div>
+</div>
+
+<!-- Win Rate + Strategy -->
+<div class="grid-2col">
+  <div class="card" id="winrate-panel">
+    <div class="card-title">胜率分析 · 三模型</div>
+    <div class="winrate-grid" id="winrate-grid"></div>
+    <div class="consensus"><strong>综合共识: 0/3</strong> — 三模型一致偏空，当前持仓胜率低于50%</div>
+  </div>
+  <div class="card" id="strategy-panel">
+    <div class="card-title">策略建议</div>
+    <div class="strat-grid" id="strat-grid"></div>
+  </div>
+</div>
+
+<!-- Scenarios -->
+<div class="card" id="scenarios-panel">
+  <div class="card-title">场景分析 · 到期 P&L 推演</div>
+  <canvas class="scenario-canvas" id="scenario-canvas" height="280"></canvas>
+</div>
+
+<!-- Price Path -->
+<div class="card" id="pricepath-panel">
+  <div class="card-title">价格路径模拟 · 关键价位</div>
+  <canvas class="pricepath-canvas" id="pricepath-canvas" height="320"></canvas>
+</div>
+
+</div>
+
+<script>
+// ===== DATA =====
+const DPR = Math.min(window.devicePixelRatio||1, 2);
+
+const positions = [
+  {name:'ETH-260709-1700-P',type:'PUT',strike:1700,qty:0.20,entry:9.80,mark:9.60,pnl:-1.77},
+  {name:'ETH-260709-1750-C',type:'CALL',strike:1750,qty:0.69,entry:9.80,mark:5.10,pnl:-47.27},
+  {name:'ETH-260709-1775-C',type:'CALL',strike:1775,qty:0.70,entry:2.00,mark:1.90,pnl:-2.62}
+];
+
+const overview = {
+  totalInvested: 10.12,
+  currentValue: 6.77,
+  pnl: -3.35,
+  pnlPct: -33.1,
+  spotPrice: 1717,
+  openSpot: 1813
+};
+
+const greeks = {
+  delta: {value:0.02, min:-1, max:1, unit:'', label:'Delta Δ'},
+  gamma: {value:0.028, min:0, max:0.10, unit:'', label:'Gamma Γ'},
+  theta: {value:-0.41, min:-0.60, max:0, unit:'$/h', label:'Theta Θ'},
+  vega:  {value:0.003, min:0, max:0.010, unit:'$', label:'Vega ν'}
+};
+
+const winrates = [
+  {model:'Bates', pct:24, color:'#ff1744'},
+  {model:'Rough Heston', pct:17, color:'#ff5252'},
+  {model:'VG-SV', pct:31, color:'#ff8a80'}
+];
+
+const scenarios = [
+  {name:'强反弹', prob:15, spot:1777, range:'+3~5%',
+   pnl:[{c:0,q:0.20,entry:9.80,val:0},{c:1,q:0.69,entry:9.80,val:27},{c:1,q:0.70,entry:2.00,val:2}],
+   color:'#00e676'},
+  {name:'弱反弹', prob:25, spot:1751, range:'+1~3%',
+   pnl:[{c:0,q:0.20,entry:9.80,val:0},{c:1,q:0.69,entry:9.80,val:1.50},{c:1,q:0.70,entry:2.00,val:0}],
+   color:'#69f0ae'},
+  {name:'横盘震荡', prob:30, spot:1717, range:'±1%',
+   pnl:[{c:0,q:0.20,entry:9.80,val:2},{c:1,q:0.69,entry:9.80,val:1},{c:1,q:0.70,entry:2.00,val:0.3}],
+   color:'#ffab00'},
+  {name:'阴跌续跌', prob:20, spot:1683, range:'-1~-3%',
+   pnl:[{c:0,q:0.20,entry:9.80,val:18},{c:1,q:0.69,entry:9.80,val:0},{c:1,q:0.70,entry:2.00,val:0}],
+   color:'#ff6e40'},
+  {name:'崩盘破位', prob:10, spot:1631, range:'-3%+',
+   pnl:[{c:0,q:0.20,entry:9.80,val:69},{c:1,q:0.69,entry:9.80,val:0},{c:1,q:0.70,entry:2.00,val:0}],
+   color:'#ff1744'}
+];
+
+const strategies = [
+  {name:'持有等待', stars:'★★★☆☆', risk:'中', riskClass:'risk-mid', range:'-$4.00 ~ +$2.00',
+   desc:'极端超卖(RSI~24)后短期反弹概率较高；1750-C仍有时间价值，等待技术修复。若ETH反弹至$1740+可考虑减仓。'},
+  {name:'止损 1750-C', stars:'★★★★☆', risk:'低', riskClass:'risk-low', range:'止损回收 ~$3.52',
+   desc:'浮亏47%，深度OTM需ETH涨2%+才回本。时间仅剩~16h，以市价$5.10平仓0.69张，回收$3.52减少继续归零风险。'},
+  {name:'加仓 1775-C', stars:'★★☆☆☆', risk:'高', riskClass:'risk-high', range:'-$0.95 ~ +$5.00',
+   desc:'仅当ETH确认反弹至$1740+。1775-C价格极低($1.90)，杠杆效应大但可能全损。超卖反弹+做市商gamma对冲可能推动突破。'}
+];
+
+const EXPIRY = new Date('2026-07-09T16:00:00+08:00').getTime();
+
+// ===== UTILITY =====
+function fmt(n,d=2){return n.toFixed(d)}
+function fmt$(n){return (n<0?'-':'+')+'$'+Math.abs(n).toFixed(2)}
+
+// ===== RENDER POSITIONS =====
+(function renderPositions(){
+  const tb = document.getElementById('pos-tbody');
+  positions.forEach(p=>{
+    const isLoss = Math.abs(p.pnl) > 10;
+    const tagCls = p.type==='PUT'?'tag-put':'tag-call';
+    const pnlCls = p.pnl<0?'val-red':'val-green';
+    const rowCls = isLoss?'loss-row':'';
+    tb.innerHTML += `<tr class="${rowCls}">
+      <td style="font-size:.72rem">${p.name}</td>
+      <td><span class="tag ${tagCls}">${p.type==='PUT'?'看跌':'看涨'}</span></td>
+      <td>$${p.strike}</td>
+      <td>${fmt(p.qty,2)}张</td>
+      <td>$${fmt(p.entry,2)}</td>
+      <td>$${fmt(p.mark,2)}</td>
+      <td>
+        <span class="${pnlCls}">${p.pnl>0?'+':''}${fmt(p.pnl,2)}%</span>
+        <div class="pnl-bar"><div class="pnl-bar-inner" style="width:${Math.min(Math.abs(p.pnl),100)}%;background:${p.pnl<0?'var(--sell)':'var(--buy)'}"></div></div>
+      </td></tr>`;
+  });
+})();
+
+// ===== RENDER GREEKS =====
+(function renderGreeks(){
+  const grid = document.getElementById('greeks-grid');
+  const entries = Object.entries(greeks);
+  entries.forEach(([key,g])=>{
+    const id = 'greek-'+key;
+    grid.innerHTML += `<div class="greek-item">
+      <canvas id="${id}" width="150" height="110"></canvas>
+      <div class="greek-value" style="color:${key==='theta'?'var(--sell)':key==='delta'?'var(--acc)':'var(--text)'}">${g.value>0?'+':''}${fmt(g.value,key==='theta'||key==='vega'?3:3)} ${g.unit}</div>
+      <div class="greek-label">${g.label}</div></div>`;
+  });
+  // draw after DOM update
+  requestAnimationFrame(()=>{
+    entries.forEach(([key,g])=>{
+      drawGauge('greek-'+key, g.value, g.min, g.max, key);
+    });
+  });
+})();
+
+function drawGauge(canvasId, value, min, max, type){
+  const canvas = document.getElementById(canvasId);
+  if(!canvas) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = rect.width * DPR;
+  const h = 110 * DPR;
+  canvas.width = w;
+  canvas.height = h;
+  canvas.style.width = rect.width+'px';
+  canvas.style.height = '110px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR,DPR);
+  const cw = rect.width, ch = 110;
+  const cx = cw/2, cy = ch-10, r = Math.min(cw/2-8, 50);
+
+  // Background arc
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, Math.PI, 2*Math.PI);
+  ctx.strokeStyle = '#1a2030';
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Colored zones based on type
+  const norm = Math.max(0, Math.min(1, (value-min)/(max-min)));
+  if(type==='delta'){
+    // Red zone (short): -1 to -0.3
+    const redEnd = Math.PI + ((-0.3-min)/(max-min))*Math.PI;
+    drawArc(ctx,cx,cy,r-1,Math.PI,redEnd,'rgba(255,23,68,.3)',8);
+    // Yellow zone: -0.3 to 0.3
+    const yelStart = redEnd;
+    const yelEnd = Math.PI + ((0.3-min)/(max-min))*Math.PI;
+    drawArc(ctx,cx,cy,r-1,yelStart,yelEnd,'rgba(255,171,0,.3)',8);
+    // Green zone: 0.3 to 1
+    drawArc(ctx,cx,cy,r-1,yelEnd,2*Math.PI,'rgba(0,230,118,.25)',8);
+  } else if(type==='gamma'){
+    drawArc(ctx,cx,cy,r-1,Math.PI,Math.PI+0.35*Math.PI,'rgba(0,230,118,.25)',8);
+    drawArc(ctx,cx,cy,r-1,Math.PI+0.35*Math.PI,Math.PI+0.7*Math.PI,'rgba(255,171,0,.3)',8);
+    drawArc(ctx,cx,cy,r-1,Math.PI+0.7*Math.PI,2*Math.PI,'rgba(255,23,68,.3)',8);
+  } else if(type==='theta'){
+    drawArc(ctx,cx,cy,r-1,Math.PI,Math.PI+0.5*Math.PI,'rgba(255,23,68,.35)',8);
+    drawArc(ctx,cx,cy,r-1,Math.PI+0.5*Math.PI,Math.PI+0.8*Math.PI,'rgba(255,171,0,.3)',8);
+    drawArc(ctx,cx,cy,r-1,Math.PI+0.8*Math.PI,2*Math.PI,'rgba(0,230,118,.25)',8);
+  } else {
+    drawArc(ctx,cx,cy,r-1,Math.PI,Math.PI+0.4*Math.PI,'rgba(0,230,118,.25)',8);
+    drawArc(ctx,cx,cy,r-1,Math.PI+0.4*Math.PI,Math.PI+0.75*Math.PI,'rgba(255,171,0,.3)',8);
+    drawArc(ctx,cx,cy,r-1,Math.PI+0.75*Math.PI,2*Math.PI,'rgba(255,23,68,.3)',8);
+  }
+
+  // Needle
+  const angle = Math.PI + norm * Math.PI;
+  const nx = cx + Math.cos(angle) * (r-14);
+  const ny = cy + Math.sin(angle) * (r-14);
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(nx, ny);
+  ctx.strokeStyle = '#d1d4dc';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Center dot
+  ctx.beginPath();
+  ctx.arc(cx, cy, 4, 0, 2*Math.PI);
+  ctx.fillStyle = '#d1d4dc';
+  ctx.fill();
+
+  // Min/Max labels
+  ctx.fillStyle = '#787b86';
+  ctx.font = '9px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(min, cx-r+4, cy-6);
+  ctx.textAlign = 'right';
+  ctx.fillText(max, cx+r-4, cy-6);
+}
+
+function drawArc(ctx,cx,cy,r,start,end,color,lw){
+  ctx.beginPath();
+  ctx.arc(cx,cy,r,start,end);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw;
+  ctx.lineCap = 'butt';
+  ctx.stroke();
+}
+
+// ===== RENDER WINRATE =====
+(function renderWinrate(){
+  const grid = document.getElementById('winrate-grid');
+  winrates.forEach((w,i)=>{
+    const id = 'wr-'+i;
+    grid.innerHTML += `<div class="winrate-item">
+      <canvas id="${id}" width="100" height="100"></canvas>
+      <div class="winrate-pct" style="color:${w.color}">${w.pct}%</div>
+      <div class="winrate-name">${w.model}</div></div>`;
+  });
+  requestAnimationFrame(()=>{
+    winrates.forEach((w,i)=>drawDonut('wr-'+i, w.pct, w.color));
+  });
+})();
+
+function drawDonut(canvasId, pct, color){
+  const canvas = document.getElementById(canvasId);
+  if(!canvas) return;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const sz = Math.min(rect.width, 100) * DPR;
+  canvas.width = sz;
+  canvas.height = sz;
+  canvas.style.width = Math.min(rect.width, 100)+'px';
+  canvas.style.height = Math.min(rect.width, 100)+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR,DPR);
+  const cw = Math.min(rect.width, 100), ch = cw;
+  const cx = cw/2, cy = ch/2, r = cw/2-8, ir = r-10;
+
+  // Background ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, 2*Math.PI);
+  ctx.arc(cx, cy, ir, 0, 2*Math.PI, true);
+  ctx.fillStyle = '#1a2030';
+  ctx.fill();
+
+  // Filled arc
+  const endAngle = -Math.PI/2 + (pct/100) * 2 * Math.PI;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI/2, endAngle);
+  ctx.arc(cx, cy, ir, endAngle, -Math.PI/2, true);
+  ctx.fillStyle = color;
+  ctx.fill();
+
+  // Center text
+  ctx.fillStyle = '#d1d4dc';
+  ctx.font = `bold ${cw*0.18}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(pct+'%', cx, cy);
+}
+
+// ===== RENDER STRATEGY =====
+(function renderStrategy(){
+  const grid = document.getElementById('strat-grid');
+  strategies.forEach(s=>{
+    grid.innerHTML += `<div class="strat-card">
+      <h4>${s.name} <span class="stars">${s.stars}</span></h4>
+      <span class="risk ${s.riskClass}">风险: ${s.risk}</span>
+      <p style="margin-top:6px;color:var(--text2)">${s.desc}</p>
+      <div class="range">预期收益: ${s.range}</div></div>`;
+  });
+})();
+
+// ===== SCENARIO CANVAS =====
+function drawScenarios(){
+  const canvas = document.getElementById('scenario-canvas');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = rect.width - 32;
+  const h = 280;
+  canvas.width = w * DPR;
+  canvas.height = h * DPR;
+  canvas.style.width = w+'px';
+  canvas.style.height = h+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR,DPR);
+  const cw = w, ch = h;
+
+  // Calculate P&Ls
+  const data = scenarios.map(s=>{
+    let totalPnl = 0;
+    s.pnl.forEach(o=>{
+      const contractPnl = (o.val - o.entry) * o.qty;
+      totalPnl += contractPnl;
+    });
+    return {...s, totalPnl};
+  });
+
+  const maxAbsPnl = Math.max(...data.map(d=>Math.abs(d.totalPnl)), 1);
+  const barH = 36, gap = 14, startY = 30, leftMargin = 100, rightMargin = 80;
+  const barAreaW = cw - leftMargin - rightMargin;
+
+  // Title
+  ctx.fillStyle = '#787b86';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('场景', 10, 18);
+  ctx.textAlign = 'right';
+  ctx.fillText('概率', leftMargin-10, 18);
+  ctx.textAlign = 'center';
+  ctx.fillText('组合 P&L', cw-rightMargin+40, 18);
+  ctx.textAlign = 'right';
+  ctx.fillText('ETH目标', cw-10, 18);
+
+  data.forEach((d,i)=>{
+    const y = startY + i*(barH+gap);
+    const zeroX = leftMargin + barAreaW/2;
+
+    // Scenario name
+    ctx.fillStyle = '#d1d4dc';
+    ctx.font = '11px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(d.name, leftMargin-14, y+barH/2+4);
+
+    // Probability badge
+    ctx.fillStyle = 'rgba(255,255,255,.06)';
+    ctx.fillRect(4, y+2, 50, barH-4);
+    ctx.fillStyle = d.color;
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(d.prob+'%', 29, y+barH/2+4);
+
+    // Bar
+    const barW = (Math.abs(d.totalPnl)/maxAbsPnl) * (barAreaW/2 - 20);
+    const barX = d.totalPnl >= 0 ? zeroX : zeroX - barW;
+    const grad = ctx.createLinearGradient(barX,0,barX+barW,0);
+    if(d.totalPnl>=0){
+      grad.addColorStop(0,'rgba(0,230,118,.4)');
+      grad.addColorStop(1,'rgba(0,230,118,.9)');
+    } else {
+      grad.addColorStop(0,'rgba(255,23,68,.9)');
+      grad.addColorStop(1,'rgba(255,23,68,.4)');
+    }
+    ctx.fillStyle = grad;
+    roundRect(ctx, barX, y+6, barW, barH-12, 4);
+    ctx.fill();
+
+    // Zero line
+    ctx.strokeStyle = '#2a3040';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4,4]);
+    ctx.beginPath();
+    ctx.moveTo(zeroX, y);
+    ctx.lineTo(zeroX, y+barH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // P&L value
+    ctx.fillStyle = d.totalPnl>=0?'#00e676':'#ff1744';
+    ctx.font = 'bold 10px monospace';
+    ctx.textAlign = d.totalPnl>=0?'left':'right';
+    const valX = d.totalPnl>=0 ? barX+barW+6 : barX-6;
+    ctx.fillText(fmt$(d.totalPnl), valX, y+barH/2+4);
+
+    // ETH target
+    ctx.fillStyle = '#26a69a';
+    ctx.font = '10px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('$'+d.spot+' ('+d.range+')', cw-10, y+barH/2+4);
+  });
+
+  // Legend
+  const legY = startY + data.length*(barH+gap) + 8;
+  ctx.fillStyle = '#787b86';
+  ctx.font = '9px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('← 亏损                                            盈利 →', cw/2, legY);
+}
+
+function roundRect(ctx,x,y,w,h,r){
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);
+  ctx.arcTo(x+w,y,x+w,y+r,r);ctx.lineTo(x+w,y+h-r);
+  ctx.arcTo(x+w,y+h,x+w-r,y+h,r);ctx.lineTo(x+r,y+h);
+  ctx.arcTo(x,y+h,x,y+h-r,r);ctx.lineTo(x,y+r);
+  ctx.arcTo(x,y,x+r,y,r);ctx.closePath();
+}
+
+// ===== PRICE PATH CANVAS =====
+function drawPricePath(){
+  const canvas = document.getElementById('pricepath-canvas');
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = rect.width - 32;
+  const h = 320;
+  canvas.width = w * DPR;
+  canvas.height = h * DPR;
+  canvas.style.width = w+'px';
+  canvas.style.height = h+'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(DPR,DPR);
+  const cw = w, ch = h;
+
+  const pad = {top:30, right:40, bottom:50, left:55};
+  const pw = cw-pad.left-pad.right;
+  const ph = ch-pad.top-pad.bottom;
+
+  // Price range
+  const yMin = 1580, yMax = 1860;
+  const yScale = (v) => pad.top + ph - ((v-yMin)/(yMax-yMin))*ph;
+  const xScale = (t) => pad.left + t*pw; // t: 0-1
+
+  // Grid
+  ctx.strokeStyle = 'rgba(255,255,255,.04)';
+  ctx.lineWidth = 0.5;
+  for(let p=1600;p<=1850;p+=50){
+    const y = yScale(p);
+    ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(cw-pad.right,y);ctx.stroke();
+    ctx.fillStyle = '#787b86';
+    ctx.font = '9px monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText('$'+p, pad.left-6, y+3);
+  }
+
+  // Strike lines
+  const strikes = [
+    {price:1700,label:'1700-P 行权价',color:'rgba(255,23,68,.5)',dash:[6,3]},
+    {price:1750,label:'1750-C 行权价',color:'rgba(0,230,118,.5)',dash:[6,3]},
+    {price:1775,label:'1775-C 行权价',color:'rgba(0,230,118,.35)',dash:[4,4]},
+    {price:1649,label:'下行盈亏平衡',color:'rgba(255,171,0,.5)',dash:[3,5]},
+    {price:1770,label:'上行盈亏平衡',color:'rgba(255,171,0,.5)',dash:[3,5]}
+  ];
+  strikes.forEach(s=>{
+    const y = yScale(s.price);
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 1;
+    ctx.setLineDash(s.dash);
+    ctx.beginPath();ctx.moveTo(pad.left,y);ctx.lineTo(cw-pad.right,y);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = s.color.replace(/[\d.]+\)$/,'0.9)');
+    ctx.font = '8px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(s.label, cw-pad.right+4, y+3);
+  });
+
+  // Current price line
+  const curY = yScale(1717);
+  ctx.strokeStyle = 'rgba(255,255,255,.3)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2,4]);
+  ctx.beginPath();ctx.moveTo(pad.left,curY);ctx.lineTo(cw-pad.right,curY);ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Price path: historical from open (~24h ago) to now
+  const pathPoints = [
+    {t:0, price:1813},
+    {t:0.08, price:1805},
+    {t:0.16, price:1798},
+    {t:0.24, price:1790},
+    {t:0.32, price:1782},
+    {t:0.40, price:1770},
+    {t:0.48, price:1760},
+    {t:0.56, price:1752},
+    {t:0.64, price:1743},
+    {t:0.72, price:1735},
+    {t:0.80, price:1728},
+    {t:0.88, price:1722},
+    {t:1.0, price:1717} // current (end of historical)
+  ];
+
+  // Draw historical path with gradient
+  for(let i=1;i<pathPoints.length;i++){
+    const p0=pathPoints[i-1], p1=pathPoints[i];
+    const grad = ctx.createLinearGradient(xScale(p0.t),0,xScale(p1.t),0);
+    const segColor = p1.price<p0.price?'rgba(255,23,68,0.85)':'rgba(0,230,118,0.85)';
+    grad.addColorStop(0, p0.price>=p1.price?'rgba(255,23,68,0.6)':'rgba(0,230,118,0.6)');
+    grad.addColorStop(1, p1.price>=p0.price?'rgba(0,230,118,0.85)':'rgba(255,23,68,0.85)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(xScale(p0.t), yScale(p0.price));
+    // Bezier for smoother curve
+    const midX = (xScale(p0.t)+xScale(p1.t))/2;
+    ctx.bezierCurveTo(midX,yScale(p0.price),midX,yScale(p1.price),xScale(p1.t),yScale(p1.price));
+    ctx.stroke();
+  }
+
+  // Future scenario paths (dashed, from current)
+  const futureEnd = 1.55; // extend beyond current
+  const futureScenarios = [
+    {prices:[1717,1730,1745,1760,1777],color:'rgba(0,230,118,.2)',dash:[4,6],label:'强反弹'},
+    {prices:[1717,1723,1728,1735,1740],color:'rgba(0,230,118,.12)',dash:[4,8],label:'弱反弹'},
+    {prices:[1717,1715,1718,1716,1717],color:'rgba(255,255,255,.1)',dash:[3,6],label:'横盘'},
+    {prices:[1717,1710,1700,1690,1683],color:'rgba(255,23,68,.15)',dash:[4,6],label:'阴跌'},
+    {prices:[1717,1700,1680,1655,1631],color:'rgba(255,23,68,.25)',dash:[3,4],label:'崩盘'}
+  ];
+
+  futureScenarios.forEach((sc,i)=>{
+    const steps = sc.prices.length;
+    ctx.strokeStyle = sc.color;
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash(sc.dash);
+    ctx.beginPath();
+    ctx.moveTo(xScale(1.0), yScale(sc.prices[0]));
+    for(let j=1;j<steps;j++){
+      const t = 1.0 + (j/(steps-1))*0.45;
+      ctx.lineTo(xScale(Math.min(t,1.45)), yScale(sc.prices[j]));
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // Label at end
+    if(i<3){
+      const lastT = Math.min(1.0+(steps-1)/(steps-1)*0.45, 1.45);
+      ctx.fillStyle = sc.color.replace(/[\d.]+\)$/,'0.7)');
+      ctx.font = '8px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(sc.label, xScale(lastT)+3, yScale(sc.prices[steps-1])+3);
+    }
+  });
+
+  // Markers
+  // Open price dot
+  const openX=xScale(0),openY=yScale(1813);
+  ctx.beginPath();ctx.arc(openX,openY,5,0,2*Math.PI);
+  ctx.fillStyle='#26a69a';ctx.fill();
+  ctx.strokeStyle='#0a0e14';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#d1d4dc';ctx.font='bold 9px monospace';ctx.textAlign='left';
+  ctx.fillText('开仓 $1813', openX+8, openY-6);
+
+  // Current price dot
+  const curX=xScale(1.0);
+  ctx.beginPath();ctx.arc(curX,curY,6,0,2*Math.PI);
+  ctx.fillStyle='#fff';ctx.fill();
+  ctx.strokeStyle='#ff1744';ctx.lineWidth=2;ctx.stroke();
+  // Pulse ring
+  ctx.beginPath();ctx.arc(curX,curY,10,0,2*Math.PI);
+  ctx.strokeStyle='rgba(255,23,68,.4)';ctx.lineWidth=1;ctx.stroke();
+  ctx.fillStyle='#fff';ctx.font='bold 10px monospace';ctx.textAlign='left';
+  ctx.fillText('现价 $1,717', curX+10, curY-8);
+
+  // X-axis labels
+  ctx.fillStyle='#787b86';ctx.font='9px monospace';ctx.textAlign='center';
+  ctx.fillText('24h前', pad.left, ch-8);
+  ctx.fillText('现在', curX, ch-8);
+  ctx.fillText('到期', cw-pad.right, ch-8);
+  ctx.fillText('(模拟)', cw-pad.right, ch+8);
+
+  // X-axis line
+  ctx.strokeStyle='#1a2030';ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(pad.left,ch-pad.bottom+20);ctx.lineTo(cw-pad.right,ch-pad.bottom+20);
+  ctx.stroke();
+
+  // Vertical divider between historical and future
+  ctx.strokeStyle='rgba(255,255,255,.1)';ctx.lineWidth=1;
+  ctx.setLineDash([2,4]);
+  ctx.beginPath();ctx.moveTo(curX,pad.top);ctx.lineTo(curX,ch-pad.bottom+20);ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Time label
+  ctx.fillStyle='#26a69a';ctx.font='bold 10px monospace';ctx.textAlign='left';
+  ctx.fillText('历史路径', pad.left+4, pad.top-10);
+  ctx.fillStyle='#ffab00';ctx.textAlign='right';
+  ctx.fillText('情景推演 →', cw-pad.right-4, pad.top-10);
+}
+
+// ===== COUNTDOWN =====
+function updateCountdown(){
+  const now = Date.now();
+  const remaining = Math.max(0, EXPIRY - now);
+  const hrs = Math.floor(remaining/3600000);
+  const mins = Math.floor((remaining%3600000)/60000);
+  const secs = Math.floor((remaining%60000)/1000);
+  const el = document.getElementById('countdown');
+  el.textContent = `${String(hrs).padStart(2,'0')}:${String(mins).padStart(2,'0')}:${String(secs).padStart(2,'0')}`;
+  if(remaining<3600000) el.style.color = '#ff1744';
+  else if(remaining<7200000) el.style.color = '#ffab00';
+}
+
+// ===== INIT =====
+function init(){
+  updateCountdown();
+  setInterval(updateCountdown, 1000);
+  drawScenarios();
+  drawPricePath();
+}
+
+// Redraw canvases on resize
+let resizeTimer;
+window.addEventListener('resize',()=>{
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(()=>{
+    // Re-draw Greeks
+    Object.keys(greeks).forEach(key=>{
+      drawGauge('greek-'+key, greeks[key].value, greeks[key].min, greeks[key].max, key);
+    });
+    // Re-draw winrates
+    winrates.forEach((w,i)=>drawDonut('wr-'+i, w.pct, w.color));
+    drawScenarios();
+    drawPricePath();
+  }, 250);
+});
+
+window.addEventListener('DOMContentLoaded', init);
+init();
+</script>
+</body>
+</html>

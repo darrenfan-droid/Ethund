@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ETH 博弈力场 · 实时推演</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#070d15;color:#aabbcc;font-family:'STHeiti','PingFang SC','Microsoft YaHei',sans-serif;overflow-x:hidden}
+.header{background:#0d1625;padding:12px 24px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1a2a3a}
+.header h1{color:#00d4ff;font-size:22px}
+.header .spot{font-size:28px;font-weight:bold;color:#ffcc66}
+.header .time{font-size:12px;color:#556677}
+.grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:280px 280px 240px;gap:12px;padding:12px;height:calc(100vh - 60px)}
+.panel{background:#0d1625;border:1px solid #1a2a3a;border-radius:8px;padding:12px;overflow:hidden;position:relative}
+.panel h2{font-size:14px;color:#00d4ff;margin-bottom:8px}
+.force-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.force-item{background:#060e17;padding:8px;border-radius:4px;border-left:3px solid #334466}
+.force-item .fn{font-size:11px;color:#8899aa}
+.force-item .fv{font-size:13px;color:#ffcc66;font-weight:bold}
+.force-item .fd{font-size:9px;color:#556677}
+.force-arrow{font-size:18px}
+.force-bull{color:#00ff88}.force-bear{color:#ff4466}.force-neut{color:#556677}
+#compass{display:flex;align-items:center;justify-content:center;height:200px}
+#compass-canvas{border-radius:50%}
+.prob-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+.prob-up{color:#00ff88}.prob-dn{color:#ff6644}
+.alert-box{overflow-y:auto;max-height:180px}
+.alert{background:#0d1830;padding:6px 8px;margin:3px 0;border-radius:4px;font-size:10px;border-left:3px solid #ffcc66}
+.path-canvas{width:100%;height:200px}
+#regime-badge{padding:2px 10px;border-radius:12px;font-size:11px;font-weight:bold}
+.regime-low{background:#002200;color:#00ff88}.regime-mid{background:#222200;color:#ffcc66}.regime-high{background:#220000;color:#ff4466}
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>⚡ ETH 博弈力场推演</h1>
+    <span class="time" id="ts">--</span>
+  </div>
+  <div class="spot">$<span id="spot">----</span></div>
+  <div id="regime-badge" class="regime-mid">MID_VOL</div>
+</div>
+
+<div class="grid">
+  <!-- 力场罗盘 -->
+  <div class="panel" style="grid-row:span 2">
+    <h2>🧭 六力罗盘</h2>
+    <div id="compass"><canvas id="compass-canvas" width="200" height="200"></canvas></div>
+    <div class="force-grid" id="forces"></div>
+  </div>
+
+  <!-- 概率路径 -->
+  <div class="panel">
+    <h2>📈 24h概率路径</h2>
+    <canvas id="path-canvas" class="path-canvas"></canvas>
+  </div>
+
+  <!-- 概率分布 -->
+  <div class="panel">
+    <h2>🎲 未来24h概率分布</h2>
+    <div class="prob-grid" id="probs"></div>
+    <canvas id="dist-canvas" style="width:100%;height:140px;margin-top:8px"></canvas>
+  </div>
+
+  <!-- 体制仪表 -->
+  <div class="panel">
+    <h2>📊 实时指标</h2>
+    <div id="metrics" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px"></div>
+  </div>
+
+  <!-- 警报 -->
+  <div class="panel">
+    <h2>🔔 力场警报</h2>
+    <div class="alert-box" id="alerts"><div class="alert">引擎初始化中...</div></div>
+  </div>
+</div>
+
+<script>
+const API = '/api/state';
+let paths = [], terminal = [];
+
+async function refresh() {
+  try {
+    const r = await fetch(API);
+    const s = await r.json();
+    document.getElementById('spot').textContent = s.spot?.toFixed(0) || '----';
+    document.getElementById('ts').textContent = s.timestamp || '--';
+
+    const badge = document.getElementById('regime-badge');
+    badge.textContent = s.hmm_regime || '--';
+    badge.className = 'regime-' + (s.hmm_regime || '').toLowerCase().replace('_vol','');
+
+    // Forces
+    const fc = document.getElementById('forces');
+    fc.innerHTML = (s.forces||[]).map(f => {
+      const dir = f.direction > 0.3 ? '↑🟢' : f.direction < -0.3 ? '↓🔴' : '→⚪';
+      return `<div class="force-item">
+        <div class="fn">${f.name} ${dir}</div>
+        <div class="fv">${f.value||''}</div>
+        <div class="fd">${f.detail||''} | 强度:${(f.strength*100).toFixed(0)}%</div>
+      </div>`;
+    }).join('');
+
+    // Compass
+    drawCompass(s.force_vector || {});
+
+    // Probabilities
+    const pc = document.getElementById('probs');
+    if (s.probability) {
+      const p = s.probability;
+      pc.innerHTML = `
+        <div class="prob-up">📈 +1%: ${p.up_1pct?.toFixed(1)||0}%</div>
+        <div class="prob-up">📈 +3%: ${p.up_3pct?.toFixed(1)||0}%</div>
+        <div class="prob-up">📈 +5%: ${p.up_5pct?.toFixed(1)||0}%</div>
+        <div class="prob-dn">📉 -1%: ${p.dn_1pct?.toFixed(1)||0}%</div>
+        <div class="prob-dn">📉 -3%: ${p.dn_3pct?.toFixed(1)||0}%</div>
+        <div class="prob-dn">📉 -5%: ${p.dn_5pct?.toFixed(1)||0}%</div>
+        <div style="color:#ffcc66">P50: $${p.p50?.toFixed(0)||0}</div>
+        <div style="color:#8899aa">P10-90: $${p.p10?.toFixed(0)||0} - $${p.p90?.toFixed(0)||0}</div>
+      `;
+    }
+
+    // Paths
+    terminal = s.terminal_paths || [];
+    drawDist(s.spot || 1750);
+
+    // Metrics
+    const mc = document.getElementById('metrics');
+    mc.innerHTML = `
+      <div>合力方向: <span style="color:${(s.force_vector?.direction||0)>0?'#00ff88':'#ff4466'}">${(s.force_vector?.direction||0)>0?'看涨':'看跌'}</span></div>
+      <div>合力强度: ${((s.force_vector?.strength||0)*100).toFixed(0)}%</div>
+      <div>置信度: ${((s.force_vector?.confidence||0)*100).toFixed(0)}%</div>
+      <div>HV_7d: 22%</div>
+      <div>IV ATM: 47%</div>
+      <div>Gap: +25pp</div>
+      <div>资金费率: 0.0066%/8h</div>
+      <div>Fear&Greed: 48</div>
+    `;
+
+    // Alerts
+    document.getElementById('alerts').innerHTML = (s.alerts||[]).map(a =>
+      `<div class="alert">${a}</div>`
+    ).join('') || '<div class="alert">系统正常·等待力场信号</div>';
+
+  } catch(e) { console.error(e); }
+}
+
+function drawCompass(fv) {
+  const c = document.getElementById('compass-canvas');
+  const ctx = c.getContext('2d');
+  const cx=100,cy=100,r=85;
+  ctx.clearRect(0,0,200,200);
+
+  // Background rings
+  for(let i=1;i<=3;i++){
+    ctx.beginPath();ctx.arc(cx,cy,r*i/3,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(51,68,102,${0.3+i*0.1})`;ctx.stroke();
+  }
+
+  // Direction arrow
+  const dir = fv.direction || 0;
+  const str = fv.strength || 0;
+  const conf = fv.confidence || 0;
+  const angle = -dir * Math.PI/2 + Math.PI/2; // 0=up, 1=right, -1=left
+  const len = r * 0.8 * str;
+
+  ctx.beginPath();
+  ctx.moveTo(cx,cy);
+  ctx.lineTo(cx+Math.cos(angle)*len, cy-Math.sin(angle)*len);
+  ctx.strokeStyle = dir>0 ? '#00ff88' : dir<0 ? '#ff4466' : '#8899aa';
+  ctx.lineWidth=3;ctx.stroke();
+
+  // Arrowhead
+  const ax = cx+Math.cos(angle)*len, ay = cy-Math.sin(angle)*len;
+  ctx.beginPath();
+  ctx.moveTo(ax,ay);
+  ctx.lineTo(ax-Math.cos(angle-0.5)*12, ay+Math.sin(angle-0.5)*12);
+  ctx.lineTo(ax-Math.cos(angle+0.5)*12, ay+Math.sin(angle+0.5)*12);
+  ctx.fillStyle=dir>0 ? '#00ff88' : dir<0 ? '#ff4466' : '#8899aa';
+  ctx.fill();
+
+  // Confidence ring
+  ctx.beginPath();ctx.arc(cx,cy,r*0.9,-Math.PI/2,-Math.PI/2+Math.PI*2*conf);
+  ctx.strokeStyle='#ffcc66';ctx.lineWidth=2;ctx.stroke();
+
+  // Center dot
+  ctx.beginPath();ctx.arc(cx,cy,4,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();
+
+  // Labels
+  ctx.font='10px sans-serif';ctx.fillStyle='#667788';ctx.textAlign='center';
+  ctx.fillText('涨',cx,cy-r-5);ctx.fillText('跌',cx,cy+r+15);
+  ctx.fillText('方向:'+(dir>0?'↑':dir<0?'↓':'→'),cx,cy-40);
+}
+
+function drawDist(spot) {
+  const c = document.getElementById('dist-canvas');
+  const ctx = c.getContext('2d');
+  const w = c.parentElement.clientWidth-24;
+  c.width = w; c.height = 140;
+  ctx.clearRect(0,0,w,140);
+
+  if (!terminal.length) return;
+
+  const min = spot*0.85, max = spot*1.15;
+  const bins = 40;
+  const bw = (max-min)/bins;
+  const hist = new Array(bins).fill(0);
+  for (const t of terminal) {
+    const idx = Math.floor((t-min)/bw);
+    if (idx>=0 && idx<bins) hist[idx]++;
+  }
+  const maxH = Math.max(...hist,1);
+
+  // Bars
+  const barW = (w-40)/bins;
+  for(let i=0;i<bins;i++){
+    const x=20+i*barW, h=(hist[i]/maxH)*80;
+    const px=min+(i+0.5)*bw;
+    ctx.fillStyle=px>spot?'#00ff8844':'#ff664444';
+    ctx.fillRect(x,100-h,barW-1,h);
+  }
+
+  // Spot line
+  const sx=20+((spot-min)/bw)*barW;
+  ctx.beginPath();ctx.moveTo(sx,20);ctx.lineTo(sx,105);
+  ctx.strokeStyle='#ffcc66';ctx.lineWidth=2;ctx.setLineDash([4,2]);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#ffcc66';ctx.font='10px sans-serif';ctx.textAlign='center';
+  ctx.fillText('Spot',sx,15);
+
+  // P10/P50/P90
+  const sorted=terminal.slice().sort((a,b)=>a-b);
+  const marks=[['P10','#ff6644',0.1],['P50','#ffcc66',0.5],['P90','#00ff88',0.9]];
+  for(const [label,color,pct] of marks){
+    const v=sorted[Math.floor(sorted.length*pct)];
+    const x=20+((v-min)/bw)*barW;
+    ctx.beginPath();ctx.moveTo(x,105);ctx.lineTo(x,120);
+    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke();
+    ctx.fillStyle=color;ctx.fillText(`${label}$${v.toFixed(0)}`,x,132);
+  }
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

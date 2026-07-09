@@ -1,0 +1,75 @@
+[
+  {
+    "trade_id": "TRD-20260708-001",
+    "opened_at": "2026-07-08T23:27:00+08:00",
+    "closed_at": "2026-07-09T16:00:00+08:00",
+    "status": "CLOSED",
+    "spot_at_open": 1706.0,
+    "spot_at_close": 1741.0,
+    "hours_to_expiry": 10.5,
+    "regime": "TURMOIL",
+    "positions": [
+      {
+        "contract": "ETH-260709-1700-P",
+        "type": "PUT",
+        "strike": 1700,
+        "qty": 0.2,
+        "entry_price": 9.8,
+        "exit_price": 0.0,
+        "cost": 1.96,
+        "pnl": -1.96,
+        "pnl_pct": -100.0
+      },
+      {
+        "contract": "ETH-260709-1750-C",
+        "type": "CALL",
+        "strike": 1750,
+        "qty": 0.69,
+        "entry_price": 9.8,
+        "exit_price": 0.0,
+        "cost": 6.76,
+        "pnl": -6.76,
+        "pnl_pct": -100.0
+      },
+      {
+        "contract": "ETH-260709-1775-C",
+        "type": "CALL",
+        "strike": 1775,
+        "qty": 0.7,
+        "entry_price": 2.0,
+        "exit_price": 0.0,
+        "cost": 1.4,
+        "pnl": -1.4,
+        "pnl_pct": -100.0
+      }
+    ],
+    "total_cost": 10.12,
+    "total_pnl": -10.12,
+    "total_pnl_pct": -100.0,
+    "max_drawdown_pct": -100.0,
+    "models": {
+      "bates_wr": 0.322,
+      "rough_wr": 0.339,
+      "vg_wr": 0.316,
+      "regime_switching_wr": 0.061,
+      "avg_ev_per_contract": -1.77
+    },
+    "post_mortem": {
+      "prediction_correct": true,
+      "rating": 1.8,
+      "lessons": [
+        "仓位结构失衡(单腿67%)",
+        "BE价格太远(需+3.1%)",
+        "未执行减仓建议",
+        "模型预警被忽略"
+      ]
+    },
+    "risk_checks": {
+      "position_balance_ok": false,
+      "max_single_leg_pct": 66.8,
+      "theta_warning": true,
+      "iv_extreme": true
+    },
+    "notes": "第一次实战：超卖反弹逻辑正确但仓位结构错误。模型说别买(6.1%)，还是买了。下次听模型的。"
+  }
+]
