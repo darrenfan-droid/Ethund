@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# 虚拟环境
+venv/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# IDE
+.vscode/
+.idea/
+*.sublime-*
+
+# OpenClaw内部文件
+.openclaw/
+.openclaw-*/
+.opencode/
+
+# 临时文件
+*.tmp
+*.bak
+~$*
+
+# 大附件
+.openclaw-attachments/
+
+# Excel临时文件
+~$*.xlsx
+.~*.docx
+
+# 数据文件（太大，本地用即可）
+data/raw/
+data/processed/
+data/options_snapshots/
+data/collect_log.txt
+
+# 论文二进制（太大，留在本地）
+DELIVERY/*.docx
+
+# PNG图表（太大，留在本地）
+**/*.png
+*.png
+
+# JSON数据文件（大）
+.cluster/paper/agent_*.json
+.cluster/paper_v2/agent_g2_*.json
+.cluster/paper_v2/agent_g6_*.json
+.cluster/paper/charts/
+.cluster/paper_v2/charts/
+.cluster/eth-options-live/*.json
+.cluster/eth-options-live/monte_carlo_distribution.json
+.cluster/eth-options-live/raw_data.md
+.cluster/eth-options-live/raw_data_0709.md
+
+# Evolution drafts
+evolution-drafts/
+
+# 历史分析脚本
+.cluster/eth-options-live/*.py
+.cluster/paper/*.py
