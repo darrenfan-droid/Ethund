@@ -153,6 +153,12 @@ def cmd_benchmark(args):
 
 def cmd_eval(args):
     """合约快速评估"""
+    import os
+    data_files = sorted([f for f in os.listdir('data/raw') if f.startswith('full_eth')], reverse=True) if os.path.exists('data/raw') else []
+    if not data_files:
+        print("\n  ❌ 未找到数据文件。请先运行: python run.py fetch")
+        print("     或者运行: python run.py demo 体验系统功能\n")
+        return
     from models.option_evaluator import interactive_eval
     interactive_eval()
 
@@ -198,6 +204,54 @@ def cmd_dashboard(args):
     os.chdir('dashboard')
     subprocess.run([sys.executable, 'server.py', '--port', str(args.port)])
 
+def cmd_demo(args):
+    """快速演示——无需数据即可运行"""
+    print("\n" + "=" * 60)
+    print("  🧠 Ethund 系统演示")
+    print("=" * 60)
+    print("""
+  这是一个 ETH/BTC 期权博弈力场量化交易系统。
+
+  核心功能:
+    1. 四引擎定价 — Bates+RoughHeston+VG-SV+Hawkes 并行共识
+    2. 博弈力场   — GEX+MaxPain+资金费率 六力合成实时方向
+    3. 合约评估   — 输入参数→7因子自动打分→买卖建议
+    4. 论文生成   — 多Agent协作生成Word量化论文
+    5. Dashboard  — 实时力场推演面板
+
+  系统架构:
+    数据层(utils/) → 定价层(19个模型) → 博弈层(力场引擎) → 策略层(8个策略)
+
+  快速开始:
+    python run.py eval              交互式合约评估
+    python run.py fetch             拉取Bybit/Binance数据(需VPN)
+    python run.py scan --symbol ETH 扫描ETH交易机会
+    python run.py recommend         看综合建议
+    python run.py force-field       启动博弈力场Dashboard
+    python run.py benchmark         性能测试
+    python run.py calibrate         自动校准参数
+
+  项目GitHub: https://github.com/darrenfan-droid/Ethund
+  论文: DELIVERY/ETH期权博弈论量化研究论文_终稿.docx
+  手册: DELIVERY/系统操作手册.md
+""")
+    
+    # Try loading data if available
+    import os
+    if os.path.exists('data/raw'):
+        files = [f for f in os.listdir('data/raw') if f.startswith('full_eth')]
+        if files:
+            import json
+            with open(f'data/raw/{files[0]}') as f:
+                bundle = json.load(f)
+            print(f"  📊 已加载数据: ETH Spot=${bundle['eth_spot']:.0f}, "
+                  f"{len(bundle['eth_options_raw'])}期权合约")
+        else:
+            print(f"  📊 未找到数据文件，运行 python run.py fetch 拉取")
+    else:
+        print(f"  📊 数据目录未初始化，运行 python run.py fetch 首次拉取")
+    print()
+
 def cmd_status(args):
     """显示系统状态"""
     print(f"[status] 系统状态检查 - {datetime.now().strftime('%Y-%m-%d %H:%M')}")
@@ -236,6 +290,9 @@ def main():
 
     p_bench = sub.add_parser('benchmark', help='性能基准测试')
     p_bench.set_defaults(func=cmd_benchmark)
+
+    p_demo = sub.add_parser('demo', help='系统演示（无需数据）')
+    p_demo.set_defaults(func=cmd_demo)
 
     p_eval = sub.add_parser('eval', help='合约快速评估（交互式）')
     p_eval.set_defaults(func=cmd_eval)
